@@ -16,7 +16,11 @@ public struct LibraryView: View {
         } content: {
             Group {
                 if model.showingAnalysis {
-                    AnalysisScopeColumn()
+                    if model.analysisPage == .wordOfTheWeek {
+                        WordOfTheWeekMonths()
+                    } else {
+                        AnalysisScopeColumn()
+                    }
                 } else {
                     LibraryColumn()
                 }
@@ -26,11 +30,19 @@ public struct LibraryView: View {
             ZStack {
                 // Kept, hidden, while a page opened from it is shown, so going back finds it as it was.
                 if model.showingAnalysis || model.canReturnToAnalysis {
+                    let overview = model.showingAnalysis && model.analysisPage == .overview
                     AnalysisDetail()
-                        .opacity(model.showingAnalysis ? 1 : 0)
-                        .allowsHitTesting(model.showingAnalysis)
-                        .disabled(!model.showingAnalysis)
-                        .accessibilityHidden(!model.showingAnalysis)
+                        .opacity(overview ? 1 : 0)
+                        .allowsHitTesting(overview)
+                        .disabled(!overview)
+                        .accessibilityHidden(!overview)
+                    if model.analysisPage == .wordOfTheWeek {
+                        WordOfTheWeekDetail()
+                            .opacity(model.showingAnalysis ? 1 : 0)
+                            .allowsHitTesting(model.showingAnalysis)
+                            .disabled(!model.showingAnalysis)
+                            .accessibilityHidden(!model.showingAnalysis)
+                    }
                 }
                 if !model.showingAnalysis {
                     if model.libraryMode == .entries, let entry = model.selectedEntry {
@@ -93,6 +105,7 @@ public struct LibraryView: View {
 
 private enum SidebarItem: Hashable {
     case analysis
+    case wordOfTheWeek
     case journal(UUID)
 }
 
@@ -106,12 +119,17 @@ private struct JournalSidebar: View {
     private var selection: Binding<SidebarItem?> {
         Binding(
             get: {
-                if model.showingAnalysis { return .analysis }
+                if model.showingAnalysis { return model.analysisPage == .overview ? .analysis : .wordOfTheWeek }
                 return model.selectedJournalID.map(SidebarItem.journal)
             },
             set: { item in
                 switch item {
-                case .analysis: model.showingAnalysis = true
+                case .analysis:
+                    model.analysisPage = .overview
+                    model.showingAnalysis = true
+                case .wordOfTheWeek:
+                    model.analysisPage = .wordOfTheWeek
+                    model.showingAnalysis = true
                 case .journal(let id): model.selectJournal(id)
                 case nil: break
                 }
@@ -123,6 +141,8 @@ private struct JournalSidebar: View {
         List(selection: selection) {
             Label("Analysis", systemImage: "chart.bar.xaxis")
                 .tag(SidebarItem.analysis)
+            Label("Word of the Week", systemImage: "calendar")
+                .tag(SidebarItem.wordOfTheWeek)
 
             Section("Journals") {
                 ForEach(model.journals) { journal in

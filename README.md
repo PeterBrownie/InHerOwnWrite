@@ -124,6 +124,14 @@ page. A page that can't be read keeps its photo and can be retried.
   or streak, to list just those entries; clear the label above the list, or pick a journal, to see them
   all again. On a stat's chart, click a bar to narrow **Where it was found** to it. Words in **Top
   words** are numbered by rank. A plain click on a word or name goes back to the top of the page to show it.
+  **Words written** shows the average words per entry and per week, a line of the average length of the
+  last 5 entries at each entry, and a line of words per week (**Rolling** over 4, 8, or 12 weeks, or
+  **Since the Start**); click a point to list the entries behind it.
+- **Word of the Week.** Under Analysis in the sidebar, a calendar with each week's most used word written
+  across its seven days, Monday to Sunday. Common words like "the" and words you've hidden from Top words
+  are left out, and a word has to come up at least twice. The middle column lists the months you wrote in,
+  with their words. Click a day to read its entries, or a word to read the entries that use it; Control-click
+  a word to look it up in Analysis or hide it. **‹ Word of the Week** goes back from an entry opened there.
 - **Your stats.** **New Stat…** in Analysis counts something you describe in your own words, such as "How
   many times did I cry?". Claude suggests a name ("Cry Count"), what counts as one, and the words that show
   it, from the question alone. Choose **Words** to count those words on the Mac, instantly, or **Claude

@@ -237,6 +237,7 @@ public struct AnalysisDetail: View {
                 }
                 if let rhythm, rhythm.entryCount > 0 {
                     entriesSection(rhythm)
+                    WordsWrittenSection(rhythm: rhythm)
                 }
                 if let snapshot {
                     HStack(alignment: .top, spacing: 24) {
@@ -705,6 +706,109 @@ public struct AnalysisDetail: View {
     }
 }
 
+/// How long entries are: words per entry, averaged over the last few entries, and words per week.
+public struct WordsWrittenSection: View {
+    @EnvironmentObject private var model: AppModel
+    let rhythm: EntryRhythm
+
+    public init(rhythm: EntryRhythm) {
+        self.rhythm = rhythm
+    }
+    /// Words per week: rolling over `wordWeekWindow` weeks, or since the start.
+    @ViewState private var wordsRolling = true
+    @ViewState private var wordWeekWindow = 4
+
+    /// How many entries the words-per-entry line averages over.
+    static let entryWindow = 5
+
+    public var body: some View {
+        let perEntry = rhythm.rollingEntryWords(window: Self.entryWindow)
+        let perWeek = rhythm.weekWords(window: wordsRolling ? wordWeekWindow : nil)
+        return VStack(alignment: .leading, spacing: 12) {
+            Text("Words written").font(.headline)
+            WordFlow(spacing: 28, rowSpacing: 14, balanced: true) {
+                if let average = rhythm.wordsPerEntry {
+                    StatTile(label: "Average per entry", value: EntryRhythm.words(average),
+                             detail: latest(perEntry, "\(Self.entryWindow) entries"))
+                }
+                if let average = rhythm.wordsPerWeek {
+                    StatTile(label: "Average per week", value: EntryRhythm.words(average),
+                             detail: latest(rhythm.weekWords(window: wordWeekWindow), "\(wordWeekWindow) weeks"))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if perEntry.count >= 2 {
+                wordsChart(title: "Average words per entry, over \(Self.entryWindow) entries", points: perEntry,
+                           note: "Each point is the average length of the \(Self.entryWindow) entries up to and including that one "
+                               + "(fewer at the start), in date order. Click a point to list them.") {
+                    EmptyView()
+                } select: { point in
+                    model.showEntries(point.entryIDs, label: "\(point.entryIDs.count) entries to \(point.label)")
+                }
+            }
+            if perWeek.count >= 2 {
+                wordsChart(title: "Average words per week", points: perWeek,
+                           note: (wordsRolling
+                               ? "Each point is the average over the \(wordWeekWindow) weeks ending then (fewer at the start), "
+                               : "Each point is the average as it stood at the end of that week, ")
+                               + "empty weeks included. Click a point to list the entries it counts.") {
+                    Picker("Average", selection: $wordsRolling) {
+                        Text("Rolling").tag(true)
+                        Text("Since the Start").tag(false)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                    if wordsRolling {
+                        Picker("Over", selection: $wordWeekWindow) {
+                            ForEach([4, 8, 12], id: \.self) { Text("\($0) weeks").tag($0) }
+                        }
+                        .labelsHidden()
+                        .fixedSize()
+                    }
+                } select: { point in
+                    model.showEntries(point.entryIDs, label: point.label)
+                }
+            }
+            if rhythm.datedCount == 0 {
+                Text("None of these entries has a date yet, so their length can't be shown over time.")
+                    .foregroundStyle(.secondary)
+            } else if rhythm.datedCount < rhythm.entryCount {
+                Text("The charts count only the \(rhythm.datedCount) dated entries; the averages above count all \(rhythm.entryCount).")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func wordsChart<Controls: View>(title: String, points: [TrendPoint], note: String,
+                                            @ViewBuilder controls: () -> Controls,
+                                            select: @escaping (TrendPoint) -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(title).font(.subheadline.weight(.semibold))
+                Spacer()
+                controls()
+            }
+            TrendChart(points: points, onSelect: { index in
+                guard points.indices.contains(index), !points[index].entryIDs.isEmpty else { return }
+                select(points[index])
+            })
+            .frame(height: 160)
+            Text(note)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// "Latest 4 weeks: 312 words", the rolling figure at the last dated entry.
+    private func latest(_ points: [TrendPoint], _ span: String) -> String? {
+        guard points.count > 1, let last = points.last, last.value != nil else { return nil }
+        return "Latest \(span): \(last.display)"
+    }
+}
+
 /// The Entries stats that can show how they changed over time.
 public enum StatTrend: Hashable, Sendable {
     case perMonth, perWeek, time
@@ -785,6 +889,8 @@ private struct TrendChart: View {
     let points: [TrendPoint]
     /// Values are minutes after midnight, labelled as clock times.
     var isTime = false
+    /// Called with a point's index when it's clicked; points without entries can't be clicked.
+    var onSelect: ((Int) -> Void)? = nil
     @ViewState private var hovered: Int?
 
     private let axisWidth: CGFloat = 44
@@ -876,13 +982,18 @@ private struct TrendChart: View {
                     hovered = nil
                 }
             }
+            .pointerStyle(hovered.map(isSelectable) == true ? .link : nil)
+            .onTapGesture {
+                guard let hovered, isSelectable(hovered) else { return }
+                onSelect?(hovered)
+            }
         }
         .accessibilityElement()
         .accessibilityLabel("Line chart over time")
         .accessibilityValue(points.filter { $0.value != nil }.map { "\($0.label): \($0.display)" }.joined(separator: ", "))
     }
 
-    private let tooltipSize = CGSize(width: 180, height: 44)
+    private var tooltipSize: CGSize { CGSize(width: 180, height: onSelect == nil ? 44 : 58) }
 
     /// Where the hover details go so they don't cover the line: above it or below it across the stretch they
     /// span, whichever has room, or else beside the hovered point.
@@ -905,12 +1016,21 @@ private struct TrendChart: View {
         return CGPoint(x: besideX, y: min(max(pointY, plot.minY + height / 2), plot.maxY - height / 2))
     }
 
+    private func isSelectable(_ index: Int) -> Bool {
+        onSelect != nil && points.indices.contains(index) && !points[index].entryIDs.isEmpty
+    }
+
     private func tooltip(_ point: TrendPoint) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(point.label).font(.caption.weight(.semibold)).lineLimit(1)
             Text(point.value == nil ? "Nothing to go on yet" : point.display)
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            if isSelectable(point.id) {
+                Text("Click to list the entries")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+            }
         }
         .padding(.horizontal, 9)
         .padding(.vertical, 6)

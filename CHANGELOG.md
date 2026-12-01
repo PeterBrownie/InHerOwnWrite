@@ -6,6 +6,15 @@ Own Write → About In Her Own Write**, and in the title of the matching GitHub 
 
 Builds pushed before this file was started (GitHub's builds 1 to 7) aren't listed.
 
+## Build 53 (December 1, 2026)
+
+- **Words written.** A new section in Analysis shows the average words per entry and per week, a line of
+  the average length of the last 5 entries at each entry, and a line of words per week (rolling over 4, 8,
+  or 12 weeks, or since the start). Click a point to list the entries behind it.
+- **Word of the Week.** A new page under Analysis in the sidebar: a calendar with each week's most used
+  word written across its seven days. Common words and words you've hidden are left out. Click a day to
+  read its entries, or a word to read the entries that use it; Control-click a word to look it up or hide it.
+
 ## Build 52 (November 25, 2026)
 
 - **Back to Analysis.** A page or entries opened from Analysis have **‹ Analysis** at the top left, which

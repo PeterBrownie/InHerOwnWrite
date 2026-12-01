@@ -9,6 +9,14 @@ public struct EntryFilter: Equatable {
     public let entryIDs: Set<String>
 }
 
+/// The two pages under Analysis in the sidebar.
+public enum AnalysisPage: Hashable {
+    case overview
+    case wordOfTheWeek
+
+    public var title: String { self == .overview ? "Analysis" : "Word of the Week" }
+}
+
 public enum LibraryMode: String, CaseIterable, Identifiable {
     case pages
     case entries
@@ -78,6 +86,12 @@ public final class AppModel: ObservableObject {
     @Published public var showingAnalysis = false {
         didSet { if showingAnalysis { canReturnToAnalysis = false } }
     }
+    /// Which Analysis page shows while `showingAnalysis` is on.
+    @Published public var analysisPage = AnalysisPage.overview
+    /// Each week's word, worked out when Word of the Week is shown.
+    @Published public var wordCalendar: WordCalendar?
+    /// The month the Word of the Week calendar shows, as year × 12 + month − 1; nil for the latest month written in.
+    @Published public var wordCalendarMonth: Int?
     /// Set when a page or entries were opened from Analysis. Analysis stays as it was, scrolled where it was,
     /// until she goes back to it.
     @Published public private(set) var canReturnToAnalysis = false
@@ -361,6 +375,9 @@ public final class AppModel: ObservableObject {
         selectedEntryID = nil
         libraryMode = .pages
         showingAnalysis = false
+        analysisPage = .overview
+        wordCalendar = nil
+        wordCalendarMonth = nil
         analysisExcludedJournals = []
         analysisRanges = [:]
         analysisDateRange = nil
@@ -964,6 +981,17 @@ public final class AppModel: ObservableObject {
         return await Task.detached(priority: .userInitiated) {
             AnalysisSnapshot(entries: entries, includedPages: included, names: names, people: people,
                              journalNames: journalNames, days: days)
+        }.value
+    }
+
+    /// Each week's word across every page of every journal, leaving out common and hidden words.
+    public func makeWordCalendar() async -> WordCalendar {
+        let entries = entries
+        let included = Set(pages.map(\.id))
+        let hidden = hiddenWords
+        return await Task.detached(priority: .userInitiated) {
+            AnalysisSnapshot(entries: entries, includedPages: included, names: [], journalNames: [:])
+                .wordCalendar(hidden: hidden)
         }.value
     }
 

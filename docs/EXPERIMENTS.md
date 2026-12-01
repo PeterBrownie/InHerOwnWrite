@@ -291,7 +291,7 @@ Not started. Listed so they aren't forgotten.
   cursive word boxes may be looser.
 - **More analysis of entries** (approved for later, November 24, 2026), alongside the Entries section (weekdays,
   streaks, and time of day are built):
-  - entry length over time (average words per entry by month) and the longest entries;
+  - the longest entries (entry length over time is built: Words written in Analysis, December 1, 2026);
   - when each name first appears, and who comes up most each month;
   - words and pages written per month.
 
@@ -329,7 +329,8 @@ Not started. Listed so they aren't forgotten.
 
 - **Not yet tried by hand in the installed app** (as of November 24, 2026): the turning crop frame (and easing the turn by dragging an edge out), the people button and counting people in Analysis, renaming a name on every page, the Storage list in Settings, sorting and starring entries, merging a continued entry with the one before, clicking a week in Analysis and the chart's hover brightening (offscreen renders can't hover), keeping photos as HEIC and converting older pages, removing
   and restoring words in the reading window, Resume on This Mac after quitting, the word outline, the ink
-  tint, adding both pages from one photo, and dropping several photos at once. They pass
+  tint, adding both pages from one photo, dropping several photos at once, and (added December 1, 2026)
+  clicking points on the Words written charts and the days and words in Word of the Week. They pass
   `swift run WriteCheck` and look right in `--render` screenshots, and resuming was checked
   with the real model (`--local`), but none has been used in the app itself yet.
 - **Unlocking with Touch ID or Apple Watch hasn't been tried by hand** (November 24, 2026). The checks cover

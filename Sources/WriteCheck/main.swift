@@ -619,6 +619,43 @@ func runEntryChecks() {
     check("each time of day lists its entries", night.byTimeOfDay[0].entryIDs.count == 1 && night.byTimeOfDay[7].entryIDs.count == 1)
     let undated = AnalysisSnapshot(entries: entries, includedPages: [pages[2].id], names: [], journalNames: [:]).entryRhythm()
     check("undated entries have no averages", undated.entryCount == 1 && undated.perMonth == nil && undated.longestGap == nil)
+
+    // Words written: entries of 3, 2, 1, and 4 words; weeks from January 5 to March 2, 2026.
+    let lengthText = "January 5, 2026\nwind over hills\n\nJanuary 6, 2026\nquiet morning\n\nJanuary 20, 2026\nrain\n\n"
+        + "March 2, 2026\nlong walk by water"
+    let lengths = AnalysisSnapshot(entries: EntryBuilder.build(pages: timed, journalOrder: [journal]) { _ in lengthText },
+                                   includedPages: [timed[0].id], names: [], journalNames: [:]).entryRhythm()
+    check("counts the words in each dated entry in date order", lengths.entryLengths.map(\.words) == [3, 2, 1, 4]
+          && lengths.wordsPerEntry == 2.5)
+    let perEntry = lengths.rollingEntryWords(window: 2)
+    check("averages words over the entries ending at each one", perEntry.compactMap(\.value) == [3, 2.5, 1.5, 2.5]
+          && perEntry.last?.entryIDs.count == 2 && perEntry.first?.display == "3 words")
+    check("counts words per week, empty weeks included", lengths.wordsByWeek == [5, 0, 1, 0, 0, 0, 0, 0, 4]
+          && abs((lengths.wordsPerWeek ?? 0) - 10.0 / 9) < 1e-9)
+    check("averages words per week, rolling or since the start",
+          lengths.weekWords(window: 2).compactMap(\.value) == [5, 2.5, 0.5, 0.5, 0, 0, 0, 0, 2]
+          && abs((lengths.weekWords(window: nil).last?.value ?? 0) - 10.0 / 9) < 1e-9
+          && lengths.weekWords(window: 2).last?.entryIDs.count == 1)
+
+    // Word of the week. March 2, 2026 is a Monday.
+    let weekText = "March 2, 2026\ngarden rain garden the the the\n\nMarch 4, 2026\nrain garden walked\n\n"
+        + "March 10, 2026\nlemons lemons tea tea\n\nMarch 17, 2026\ntea once"
+    let weekSnapshot = AnalysisSnapshot(entries: EntryBuilder.build(pages: timed, journalOrder: [journal]) { _ in weekText },
+                                        includedPages: [timed[0].id], names: [], journalNames: [:])
+    let calendar = weekSnapshot.wordCalendar(hidden: [])
+    let march = { (day: Int) in AnalysisSnapshot.dayNumber(year: 2026, month: 3, day: day) ?? 0 }
+    check("weeks start on Monday", WordCalendar.monday(of: march(4)) == march(2) && WordCalendar.monday(of: march(8)) == march(2)
+          && WordCalendar.monday(of: march(9)) == march(9))
+    check("finds the word used most in a week, leaving out common words",
+          calendar.weeks[march(2)]?.display == "garden" && calendar.weeks[march(2)]?.count == 3
+          && calendar.weeks[march(2)]?.runnersUp == ["rain"] && calendar.weeks[march(2)]?.wordEntryIDs.count == 2)
+    check("a tie goes to the word used less elsewhere", calendar.weeks[march(9)]?.display == "lemons")
+    check("a week where nothing comes up twice has no word",
+          calendar.weeks[march(16)] != nil && calendar.weeks[march(16)]?.key == nil)
+    check("hidden words are left out of the word of the week",
+          weekSnapshot.wordCalendar(hidden: ["garden"]).weeks[march(2)]?.display == "rain")
+    check("the calendar knows which days have entries", calendar.entriesByDay[march(4)]?.count == 1
+          && calendar.entriesByDay[march(3)] == nil && calendar.firstDay == march(2) && calendar.lastDay == march(17))
 }
 
 extension Array {
@@ -961,6 +998,33 @@ func runRender(output: URL, sample: URL?) async throws {
                  to: output.appendingPathComponent("9h-analysis-dates.png"))
     check("a date range can start from the entries' dates", model.analysisDateRange != nil)
     model.analysisDateRange = nil
+    let writtenRhythm = await model.makeAnalysisSnapshot().entryRhythm()
+    await render(ScrollView { WordsWrittenSection(rhythm: writtenRhythm).padding(24) }.environmentObject(model),
+                 size: CGSize(width: 900, height: 640), to: output.appendingPathComponent("9i-analysis-words-written.png"))
+    model.analysisPage = .wordOfTheWeek
+    await render(RootView().environmentObject(model).environmentObject(updater), size: size,
+                 to: output.appendingPathComponent("10-word-of-the-week-latest.png"), wait: 2)
+    let wordWeek = model.wordCalendar?.weeks.values.filter { $0.key != nil }.min { $0.monday < $1.monday }
+    check("Word of the Week finds each week's word", wordWeek != nil)
+    if let wordWeek {
+        let date = WordCalendar.date(of: wordWeek.monday + 6)
+        model.wordCalendarMonth = date.year * 12 + date.month - 1
+    }
+    await render(RootView().environmentObject(model).environmentObject(updater), size: size,
+                 to: output.appendingPathComponent("10-word-of-the-week.png"))
+    await render(RootView().environmentObject(model).environmentObject(updater), size: size,
+                 to: output.appendingPathComponent("10-word-of-the-week-dark.png"), dark: true)
+    if let day = model.wordCalendar?.entriesByDay.first {
+        model.showEntries(day.value, label: "A day")
+        check("a day opened from Word of the Week can go back to it", model.canReturnToAnalysis
+              && model.analysisPage == .wordOfTheWeek && Set(model.visibleEntries.map(\.id)) == Set(day.value))
+        model.returnToAnalysis()
+        check("going back shows Word of the Week again", model.showingAnalysis && model.analysisPage == .wordOfTheWeek)
+    } else {
+        check("a day opened from Word of the Week can go back to it", false)
+    }
+    model.analysisPage = .overview
+    model.wordCalendarMonth = nil
     model.showingAnalysis = false
     // The people on a page, with one first name shared by two people.
     func namedPage(_ names: [String], people: [String: String]? = nil) -> PageInfo {

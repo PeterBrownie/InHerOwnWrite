@@ -11,9 +11,9 @@ private struct ReaderControls<Extra: View>: View {
         HStack(spacing: 12) {
             if model.canReturnToAnalysis {
                 Button { model.returnToAnalysis() } label: {
-                    Label("Analysis", systemImage: "chevron.backward")
+                    Label(model.analysisPage.title, systemImage: "chevron.backward")
                 }
-                .help("Back to Analysis, where you were")
+                .help("Back to \(model.analysisPage.title), where you were")
             }
 
             Spacer(minLength: 8)

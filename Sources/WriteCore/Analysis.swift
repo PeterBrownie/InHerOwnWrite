@@ -192,6 +192,18 @@ public struct TrendPoint: Identifiable, Hashable, Sendable {
     public let value: Double?
     /// The value as the tile shows it: "1.5" or "9:40 PM".
     public let display: String
+    /// The entries behind the point, for charts that list them when a point is clicked.
+    public var entryIDs: [String] = []
+}
+
+/// One dated entry's length, for charting length over time.
+public struct EntryLength: Hashable, Sendable {
+    public let entryID: String
+    /// Days since January 1, 1970.
+    public let day: Int
+    /// "Mar 5, 2026".
+    public let label: String
+    public let words: Int
 }
 
 /// How often entries were written, from their dates.
@@ -247,6 +259,45 @@ public struct EntryRhythm: Sendable {
     public var minutesByWeek: [[Int]] = []
     /// The usual time over everything, in minutes after midnight.
     public var usualMinute: Int?
+    /// Words in each dated entry, in date order (entries on the same day in the order they're written).
+    public var entryLengths: [EntryLength] = []
+    /// Words written in each week of `byWeek`, from dated entries.
+    public var wordsByWeek: [Int] = []
+    /// Words per entry over every entry, dated or not; nil with no entries.
+    public var wordsPerEntry: Double?
+    /// Words in dated entries divided by the weeks from the first to the last; nil with none dated.
+    public var wordsPerWeek: Double?
+
+    /// Average words per entry over the `window` dated entries ending at each one (fewer at the start), in
+    /// date order. Each point lists the entries it averages.
+    public func rollingEntryWords(window: Int) -> [TrendPoint] {
+        let size = max(window, 1)
+        return entryLengths.indices.map { index in
+            let span = entryLengths[max(0, index - size + 1)...index]
+            let value = Double(span.reduce(0) { $0 + $1.words }) / Double(span.count)
+            let entry = entryLengths[index]
+            return TrendPoint(id: index, label: entry.label, shortLabel: AnalysisSnapshot.label(day: entry.day, withYear: false),
+                              value: value, display: Self.words(value), entryIDs: span.map(\.entryID))
+        }
+    }
+
+    /// Average words per week: over the `window` weeks ending at each one (fewer at the start), or, with no
+    /// window, over every week since the first, empty weeks included either way.
+    public func weekWords(window: Int?) -> [TrendPoint] {
+        guard wordsByWeek.count == byWeek.count else { return [] }
+        return byWeek.indices.map { index in
+            let start = window.map { max(0, index - max($0, 1) + 1) } ?? 0
+            let value = Double(wordsByWeek[start...index].reduce(0, +)) / Double(index - start + 1)
+            return TrendPoint(id: index, label: byWeek[index].label, shortLabel: byWeek[index].shortLabel, value: value,
+                              display: Self.words(value), entryIDs: byWeek[start...index].flatMap(\.entryIDs))
+        }
+    }
+
+    /// "312 words".
+    public static func words(_ value: Double) -> String {
+        let rounded = Int(value.rounded())
+        return "\(rounded.formatted()) \(rounded == 1 ? "word" : "words")"
+    }
 
     /// Entries per month, or per week, averaged over the `window` months or weeks ending at each point
     /// (fewer at the start, before there are that many).
@@ -580,10 +631,19 @@ public struct AnalysisSnapshot: Sendable {
             pages[unit.entryID, default: []].insert(unit.pageID)
             if let day = Self.dayNumber(unit) { days[unit.entryID] = day }
         }
+        var wordsIn: [String: Int] = [:]
+        var order: [String: Int] = [:]
+        for unit in units {
+            wordsIn[unit.entryID, default: 0] += unit.keys.count
+            if order[unit.entryID] == nil { order[unit.entryID] = order.count }
+        }
+        let wordsPerEntry = entryCount > 0 ? Double(wordsIn.values.reduce(0, +)) / Double(entryCount) : nil
         let dated = days.map { (entry: $0.key, day: $0.value) }
         guard let firstDay = dated.map(\.day).min(), let lastDay = dated.map(\.day).max() else {
-            return EntryRhythm(entryCount: entryCount, datedCount: 0, byMonth: [], byWeek: [], perMonth: nil,
-                               perWeek: nil, longestGap: nil, first: nil, last: nil)
+            var rhythm = EntryRhythm(entryCount: entryCount, datedCount: 0, byMonth: [], byWeek: [], perMonth: nil,
+                                     perWeek: nil, longestGap: nil, first: nil, last: nil)
+            rhythm.wordsPerEntry = wordsPerEntry
+            return rhythm
         }
 
         func bins(index: (Int) -> Int, count: Int, label: (Int) -> (full: String, short: String)) -> [TimelineBin] {
@@ -677,6 +737,15 @@ public struct AnalysisSnapshot: Sendable {
         rhythm.perMonthTrend = running(byMonth)
         rhythm.perWeekTrend = running(byWeek)
 
+        rhythm.wordsPerEntry = wordsPerEntry
+        rhythm.entryLengths = dated
+            .sorted { ($0.day, order[$0.entry] ?? 0) < ($1.day, order[$1.entry] ?? 0) }
+            .map { EntryLength(entryID: $0.entry, day: $0.day, label: Self.label(day: $0.day), words: wordsIn[$0.entry] ?? 0) }
+        var wordsByWeek = [Int](repeating: 0, count: weeks)
+        for item in dated { wordsByWeek[week(item.day) - firstWeek] += wordsIn[item.entry] ?? 0 }
+        rhythm.wordsByWeek = wordsByWeek
+        rhythm.wordsPerWeek = Double(wordsByWeek.reduce(0, +)) / Double(weeks)
+
         let minutes = entryMinutes()
         let timed = dated.compactMap { item in minutes[item.entry].map { (day: item.day, minute: $0) } }
         if let overall = Self.usualMinute(timed.map(\.minute)) {
@@ -712,7 +781,7 @@ public struct AnalysisSnapshot: Sendable {
     }
 
     /// "Feb 9, 2026", or "Feb 9".
-    private static func label(day: Int, withYear: Bool = true) -> String {
+    static func label(day: Int, withYear: Bool = true) -> String {
         let date = components(day: day)
         let short = "\(shortMonths[date.month - 1]) \(date.day)"
         return withYear ? "\(short), \(date.year)" : short
@@ -900,7 +969,7 @@ public struct AnalysisSnapshot: Sendable {
         return Int(start.timeIntervalSince1970 / 86_400)
     }
 
-    private static func components(day: Int) -> (year: Int, month: Int, day: Int) {
+    static func components(day: Int) -> (year: Int, month: Int, day: Int) {
         let parts = calendar.dateComponents([.year, .month, .day], from: Date(timeIntervalSince1970: Double(day) * 86_400))
         return (parts.year ?? 1970, parts.month ?? 1, parts.day ?? 1)
     }
