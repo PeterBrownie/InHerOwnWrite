@@ -6,6 +6,16 @@ Own Write → About In Her Own Write**, and in the title of the matching GitHub 
 
 Builds pushed before this file was started (GitHub's builds 1 to 7) aren't listed.
 
+## Build 54 (December 21, 2026)
+
+- **Newer Claude models.** Pages are now read by Claude Opus 5.6, and stats are planned and counted from
+  text by Claude Sonnet 5.6. Prices are the same.
+- **Anthropic keeps page readings for 30 days.** Claude Opus 5.6 requires Anthropic to retain what's sent
+  to it, including page photos, and its replies for 30 days. An API key from an organization with zero data
+  retention may not be able to read pages.
+- **Incomplete replies are caught.** If Claude's reply doesn't come back in the form the app asked for, it's
+  discarded and you're asked to try again.
+
 ## Build 53 (December 1, 2026)
 
 - **Words written.** A new section in Analysis shows the average words per entry and per week, a line of

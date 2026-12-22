@@ -247,7 +247,7 @@ public struct StatCounter: Sendable {
 
     /// Planning and counting work from text alone, so they use Sonnet; reading a page photo, including the
     /// stats counted along with it, stays on `Transcriber.model`.
-    public static let model = "claude-sonnet-5-5"
+    public static let model = "claude-sonnet-5-6"
 
     /// About how much text goes in one counting request.
     public static let batchCharacters = 24_000

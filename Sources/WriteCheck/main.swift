@@ -707,7 +707,7 @@ func runAPIChecks() async throws {
     check("calls the Messages endpoint", request.url?.absoluteString == "https://api.anthropic.com/v1/messages")
     check("sends the API key header", request.value(forHTTPHeaderField: "x-api-key") == "sk-test-canary")
     check("sends the API version", request.value(forHTTPHeaderField: "anthropic-version") == "2026-10-21")
-    check("uses Claude Opus 5.5", json["model"] as? String == "claude-opus-5-5")
+    check("uses Claude Opus 5.6", json["model"] as? String == "claude-opus-5-6")
     check("sets no unsupported thinking config", json["thinking"] == nil && json["temperature"] == nil)
     check("sends the exact photo", Data(base64Encoded: source["data"]!) == jpeg)
     let format = (json["output_config"] as? [String: Any])?["format"] as? [String: Any]
@@ -737,6 +737,10 @@ func runAPIChecks() async throws {
     StubAPI.replies = [(200, [:], rawReply(#"{"transcription": "unfinish"#, stop: "max_tokens"))]
     let truncated = await transcribeError(transcriber, jpeg)
     check("reports truncated JSON as too long", truncated == .tooLong)
+
+    StubAPI.replies = [(200, [:], reply(text: "looks fine", stop: "schema_enforcement_failed"))]
+    let mismatched = await transcribeError(transcriber, jpeg)
+    check("discards a reply that failed its schema", mismatched == .malformedReply)
 
     StubAPI.replies = [(200, [:], rawReply("not json"))]
     let malformed = await transcribeError(transcriber, jpeg)

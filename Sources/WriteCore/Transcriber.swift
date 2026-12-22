@@ -47,7 +47,7 @@ public enum TranscriberError: Error, LocalizedError, Equatable {
 
 /// Sends one page photo directly to the Anthropic Messages API. Nothing is logged or cached.
 public struct Transcriber: Sendable {
-    public static let model = "claude-opus-5-5"
+    public static let model = "claude-opus-5-6"
 
     static let systemPrompt = """
         You read photographed pages of a handwritten personal journal and return their contents as structured data.
@@ -197,13 +197,15 @@ public struct Transcriber: Sendable {
         throw TranscriberError.serviceUnavailable
     }
 
-    /// The structured reply's JSON text, and why the reply stopped. A refusal throws.
+    /// The structured reply's JSON text, and why the reply stopped. A refusal throws, and so does a reply
+    /// that didn't match the schema, whose JSON can't be trusted even when it parses.
     static func replyJSON(_ data: Data) throws -> (json: String, stopReason: String?) {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let content = object["content"] as? [[String: Any]]
         else { throw TranscriberError.rejected(200) }
         let stopReason = object["stop_reason"] as? String
         if stopReason == "refusal" { throw TranscriberError.declined }
+        if stopReason == "schema_enforcement_failed" { throw TranscriberError.malformedReply }
         let json = content
             .filter { $0["type"] as? String == "text" }
             .compactMap { $0["text"] as? String }
